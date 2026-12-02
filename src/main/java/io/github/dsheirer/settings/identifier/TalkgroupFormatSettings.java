@@ -31,8 +31,10 @@ import io.github.dsheirer.settings.identifier.talkgroup.AnalogTalkgroupFormatter
 import io.github.dsheirer.settings.identifier.talkgroup.DMRTalkgroupFormatter;
 import io.github.dsheirer.settings.identifier.talkgroup.FleetsyncTalkgroupFormatter;
 import io.github.dsheirer.settings.identifier.talkgroup.LTRTalkgroupFormatter;
-import io.github.dsheirer.settings.identifier.talkgroup.MDC1200TalkgroupFormatter;
 import io.github.dsheirer.settings.identifier.talkgroup.MPT1327TalkgroupFormatter;
+import io.github.dsheirer.settings.identifier.talkgroup.MotorolaTypeIITalkgroupFormatter;
+import io.github.dsheirer.settings.identifier.talkgroup.MDC1200RadioFormatter;
+import io.github.dsheirer.settings.identifier.talkgroup.PagerCapcodeFormatter;
 import io.github.dsheirer.settings.identifier.talkgroup.NXDNTalkgroupFormatter;
 import io.github.dsheirer.settings.identifier.talkgroup.PassportTalkgroupFormatter;
 import io.github.dsheirer.protocol.Protocol;
@@ -112,7 +114,7 @@ public class TalkgroupFormatSettings extends AbstractSettings
      */
     private void loadProperties()
     {
-        for(Protocol protocol : Protocol.TALKGROUP_PROTOCOLS)
+        for(Protocol protocol : Protocol.IDENTIFIER_FORMAT_PROTOCOLS)
         {
             mTalkgroupFixedWidthProtocolMap.put(protocol, Setting.TALKGROUP_FIXED_WIDTH.with(protocol.name()).getBoolean(getDefaultFixedWidth(protocol)));
 
@@ -144,10 +146,14 @@ public class TalkgroupFormatSettings extends AbstractSettings
             case AM:
             case APCO25:
             case DMR:
+            case FLEX:
             case MDC1200:
+            case MOTOROLA_TYPE_II:
             case NBFM:
             case NXDN:
             case PASSPORT:
+            case POCSAG:
+            case TETRA:
             case UNKNOWN:
                 return IntegerFormat.DECIMAL;
             default:
@@ -168,10 +174,14 @@ public class TalkgroupFormatSettings extends AbstractSettings
             case AM:
             case APCO25:
             case DMR:
+            case FLEX:
             case MDC1200:
+            case MOTOROLA_TYPE_II:
             case NBFM:
             case NXDN:
             case PASSPORT:
+            case POCSAG:
+            case TETRA:
             case UNKNOWN:
                 return IntegerFormat.DECIMAL_HEXADECIMAL;
             default:
@@ -184,8 +194,10 @@ public class TalkgroupFormatSettings extends AbstractSettings
     {
         switch(protocol)
         {
+            case FLEX:
             case MDC1200:
             case PASSPORT:
+            case POCSAG:
                 return false;
             case AM:
             case APCO25:
@@ -194,8 +206,10 @@ public class TalkgroupFormatSettings extends AbstractSettings
             case LTR:
             case LTR_NET:
             case MPT1327:
+            case MOTOROLA_TYPE_II:
             case NBFM:
             case NXDN:
+            case TETRA:
                 return true;
             case UNKNOWN:
             default:
@@ -317,9 +331,9 @@ public class TalkgroupFormatSettings extends AbstractSettings
             case LTR:
                 return LTRTalkgroupFormatter.format(talkgroupIdentifier, getTalkgroupFormat(Protocol.LTR),
                     isTalkgroupFixedWidth(Protocol.LTR));
-            case MDC1200:
-                return MDC1200TalkgroupFormatter.format(talkgroupIdentifier, getTalkgroupFormat(Protocol.MDC1200),
-                    isTalkgroupFixedWidth(Protocol.MDC1200));
+            case MOTOROLA_TYPE_II:
+                return MotorolaTypeIITalkgroupFormatter.format(talkgroupIdentifier,
+                    getTalkgroupFormat(Protocol.MOTOROLA_TYPE_II), isTalkgroupFixedWidth(Protocol.MOTOROLA_TYPE_II));
             case MPT1327:
                 return MPT1327TalkgroupFormatter.format(talkgroupIdentifier, getTalkgroupFormat(Protocol.MPT1327),
                     isTalkgroupFixedWidth(Protocol.MPT1327));
@@ -329,6 +343,9 @@ public class TalkgroupFormatSettings extends AbstractSettings
             case NXDN:
                 return NXDNTalkgroupFormatter.format(talkgroupIdentifier, getTalkgroupFormat(Protocol.NXDN),
                         isTalkgroupFixedWidth(Protocol.NXDN));
+            case TETRA:
+                return DMRTalkgroupFormatter.format(talkgroupIdentifier, getTalkgroupFormat(Protocol.TETRA),
+                    isTalkgroupFixedWidth(Protocol.TETRA));
             case PASSPORT:
                 return PassportTalkgroupFormatter.format(talkgroupIdentifier, getTalkgroupFormat(Protocol.PASSPORT),
                     isTalkgroupFixedWidth(Protocol.PASSPORT));
@@ -371,9 +388,22 @@ public class TalkgroupFormatSettings extends AbstractSettings
             case DMR:
                 return DMRTalkgroupFormatter.format(radioIdentifier, getTalkgroupFormat(Protocol.DMR),
                     isTalkgroupFixedWidth(Protocol.DMR));
+            case MDC1200:
+                return MDC1200RadioFormatter.format(radioIdentifier.getValue(), getTalkgroupFormat(Protocol.MDC1200),
+                    isTalkgroupFixedWidth(Protocol.MDC1200));
+            case MOTOROLA_TYPE_II:
+                return MotorolaTypeIITalkgroupFormatter.format(radioIdentifier,
+                    getTalkgroupFormat(Protocol.MOTOROLA_TYPE_II), isTalkgroupFixedWidth(Protocol.MOTOROLA_TYPE_II));
             case NXDN:
                 return NXDNTalkgroupFormatter.format(radioIdentifier, getTalkgroupFormat(Protocol.NXDN),
                         isTalkgroupFixedWidth(Protocol.NXDN));
+            case FLEX:
+            case POCSAG:
+                return PagerCapcodeFormatter.format(radioIdentifier.getValue(),
+                    getTalkgroupFormat(radioIdentifier.getProtocol()), isTalkgroupFixedWidth(radioIdentifier.getProtocol()));
+            case TETRA:
+                return DMRTalkgroupFormatter.format(radioIdentifier, getTalkgroupFormat(Protocol.TETRA),
+                    isTalkgroupFixedWidth(Protocol.TETRA));
             case PASSPORT:
                 return PassportTalkgroupFormatter.format(radioIdentifier, getTalkgroupFormat(Protocol.PASSPORT),
                     isTalkgroupFixedWidth(Protocol.PASSPORT));

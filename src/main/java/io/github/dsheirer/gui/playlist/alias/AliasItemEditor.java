@@ -35,6 +35,7 @@ import io.github.dsheirer.alias.id.AliasID;
 import io.github.dsheirer.alias.id.AliasIDType;
 import io.github.dsheirer.alias.id.INXDNTypeD;
 import io.github.dsheirer.alias.id.INXDNTypeDRange;
+import io.github.dsheirer.alias.id.ITetraNetworkAlias;
 import io.github.dsheirer.alias.id.broadcast.BroadcastChannel;
 import io.github.dsheirer.alias.id.dcs.Dcs;
 import io.github.dsheirer.alias.id.esn.Esn;
@@ -43,8 +44,10 @@ import io.github.dsheirer.alias.id.radio.NXDNTypeDRadio;
 import io.github.dsheirer.alias.id.radio.NXDNTypeDRadioRange;
 import io.github.dsheirer.alias.id.radio.P25FullyQualifiedRadio;
 import io.github.dsheirer.alias.id.radio.Radio;
+import io.github.dsheirer.alias.id.radio.RadioFormat;
 import io.github.dsheirer.alias.id.radio.RadioFormatter;
 import io.github.dsheirer.alias.id.radio.RadioRange;
+import io.github.dsheirer.alias.id.radio.TetraRadio;
 import io.github.dsheirer.alias.id.status.UnitStatusID;
 import io.github.dsheirer.alias.id.status.UserStatusID;
 import io.github.dsheirer.alias.id.talkgroup.NXDNTypeDTalkgroup;
@@ -54,6 +57,7 @@ import io.github.dsheirer.alias.id.talkgroup.StreamAsTalkgroup;
 import io.github.dsheirer.alias.id.talkgroup.Talkgroup;
 import io.github.dsheirer.alias.id.talkgroup.TalkgroupFormatter;
 import io.github.dsheirer.alias.id.talkgroup.TalkgroupRange;
+import io.github.dsheirer.alias.id.talkgroup.TetraTalkgroup;
 import io.github.dsheirer.alias.id.tone.TonesID;
 import io.github.dsheirer.audio.broadcast.ConfiguredBroadcast;
 import io.github.dsheirer.eventbus.MyEventBus;
@@ -754,6 +758,10 @@ public class AliasItemEditor extends Editor<Alias>
             dmrMenu.getItems().add(new AddRadioIdRangeItem(Protocol.DMR));
             dmrMenu.getItems().add(new AddTonesItem("AMBE Audio Tones"));
 
+            Menu flexMenu = new ProtocolMenu(Protocol.FLEX);
+            flexMenu.getItems().add(new AddRadioIdItem(Protocol.FLEX));
+            flexMenu.getItems().add(new AddRadioIdRangeItem(Protocol.FLEX));
+
             Menu fleetsyncMenu = new ProtocolMenu(Protocol.FLEETSYNC);
             fleetsyncMenu.getItems().add(new AddTalkgroupItem(Protocol.FLEETSYNC));
             fleetsyncMenu.getItems().add(new AddTalkgroupRangeItem(Protocol.FLEETSYNC));
@@ -763,12 +771,18 @@ public class AliasItemEditor extends Editor<Alias>
             ltrMenu.getItems().add(new AddTalkgroupRangeItem(Protocol.LTR));
 
             Menu mdcMenu = new ProtocolMenu(Protocol.MDC1200);
-            mdcMenu.getItems().add(new AddTalkgroupItem(Protocol.MDC1200));
-            mdcMenu.getItems().add(new AddTalkgroupRangeItem(Protocol.MDC1200));
+            mdcMenu.getItems().add(new AddRadioIdItem(Protocol.MDC1200));
+            mdcMenu.getItems().add(new AddRadioIdRangeItem(Protocol.MDC1200));
 
             Menu mptMenu = new ProtocolMenu(Protocol.MPT1327);
             mptMenu.getItems().add(new AddTalkgroupItem(Protocol.MPT1327));
             mptMenu.getItems().add(new AddTalkgroupRangeItem(Protocol.MPT1327));
+
+            Menu motoMenu = new ProtocolMenu(Protocol.MOTOROLA_TYPE_II);
+            motoMenu.getItems().add(new AddTalkgroupItem(Protocol.MOTOROLA_TYPE_II));
+            motoMenu.getItems().add(new AddTalkgroupRangeItem(Protocol.MOTOROLA_TYPE_II));
+            motoMenu.getItems().add(new AddRadioIdItem(Protocol.MOTOROLA_TYPE_II));
+            motoMenu.getItems().add(new AddRadioIdRangeItem(Protocol.MOTOROLA_TYPE_II));
 
             Menu nbfmMenu = new ProtocolMenu(Protocol.NBFM);
             nbfmMenu.getItems().add(new AddTalkgroupItem(Protocol.NBFM));
@@ -794,14 +808,27 @@ public class AliasItemEditor extends Editor<Alias>
             passportMenu.getItems().add(new AddRadioIdItem(Protocol.PASSPORT));
             passportMenu.getItems().add(new AddRadioIdRangeItem(Protocol.PASSPORT));
 
+            Menu pocsagMenu = new ProtocolMenu(Protocol.POCSAG);
+            pocsagMenu.getItems().add(new AddRadioIdItem(Protocol.POCSAG));
+            pocsagMenu.getItems().add(new AddRadioIdRangeItem(Protocol.POCSAG));
+
             Menu taitMenu = new ProtocolMenu(Protocol.TAIT1200);
             taitMenu.setDisable(true);  //tbd
+
+            Menu tetraMenu = new ProtocolMenu(Protocol.TETRA);
+            tetraMenu.getItems().add(new AddTalkgroupItem(Protocol.TETRA));
+            tetraMenu.getItems().add(new AddTalkgroupRangeItem(Protocol.TETRA));
+            tetraMenu.getItems().add(new AddTetraIdentifierItem("TETRA Talkgroup (MCC/MNC)", TetraTalkgroup::new));
+            tetraMenu.getItems().add(new AddRadioIdItem(Protocol.TETRA));
+            tetraMenu.getItems().add(new AddRadioIdRangeItem(Protocol.TETRA));
+            tetraMenu.getItems().add(new AddTetraIdentifierItem("TETRA Radio ID (MCC/MNC)", TetraRadio::new));
 
             Menu lojackMenu = new ProtocolMenu(Protocol.LOJACK);
             lojackMenu.getItems().add(new AddLojackItem());
 
-            mAddIdentifierButton.getItems().addAll(amMenu, p25Menu, dmrMenu, fleetsyncMenu, ltrMenu, mdcMenu, mptMenu,
-                nbfmMenu, nxdnMenu, passportMenu, taitMenu, new SeparatorMenuItem(), lojackMenu);
+            mAddIdentifierButton.getItems().addAll(amMenu, p25Menu, dmrMenu, fleetsyncMenu, flexMenu, ltrMenu, mdcMenu,
+                mptMenu, motoMenu, nbfmMenu, nxdnMenu, passportMenu, pocsagMenu, taitMenu, tetraMenu, new SeparatorMenuItem(),
+                lojackMenu);
         }
 
         return mAddIdentifierButton;
@@ -1415,7 +1442,7 @@ public class AliasItemEditor extends Editor<Alias>
 
         public AddRadioIdItem(Protocol protocol)
         {
-            super("Radio ID");
+            super(RadioFormat.getIdentifierLabel(protocol));
             mProtocol = protocol;
             setOnAction(event -> {
                 Radio radioId = new Radio();
@@ -1467,6 +1494,24 @@ public class AliasItemEditor extends Editor<Alias>
     }
 
     /**
+     * Menu Item for adding a new TETRA network qualified talkgroup or radio alias identifier
+     */
+    public class AddTetraIdentifierItem extends MenuItem
+    {
+        public AddTetraIdentifierItem(String label, Supplier<AliasID> supplier)
+        {
+            super(label);
+            setOnAction(event -> {
+                AliasID aliasID = supplier.get();
+                getIdentifiersList().getItems().add(aliasID);
+                getIdentifiersList().getSelectionModel().select(aliasID);
+                getIdentifiersList().scrollTo(aliasID);
+                modifiedProperty().set(true);
+            });
+        }
+    }
+
+    /**
      * Menu Item for adding a new protocol-specific Radio ID range alias identifier
      */
     public class AddRadioIdRangeItem extends MenuItem
@@ -1475,7 +1520,7 @@ public class AliasItemEditor extends Editor<Alias>
 
         public AddRadioIdRangeItem(Protocol protocol)
         {
-            super("Radio ID Range");
+            super(RadioFormat.getIdentifierLabel(protocol) + " Range");
             mProtocol = protocol;
             setOnAction(event -> {
                 RadioRange radioRange = new RadioRange();
@@ -1667,7 +1712,7 @@ public class AliasItemEditor extends Editor<Alias>
 
             if(item != null)
             {
-                if(item instanceof INXDNTypeD || item instanceof INXDNTypeDRange)
+                if(item instanceof INXDNTypeD || item instanceof INXDNTypeDRange || item instanceof ITetraNetworkAlias)
                 {
                     setText(item.overlapProperty().get() ? item + " - Error: Overlap" : item.toString());
                 }

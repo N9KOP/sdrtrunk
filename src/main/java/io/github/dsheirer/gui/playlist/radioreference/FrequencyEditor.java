@@ -79,6 +79,7 @@ public class FrequencyEditor extends VBox
     private CheckBox mShowCreatedChannelCheckBox;
     private ModeDecoderType mModeDecoderType;
     private long mFrequency;
+    private boolean mUnitedStates = false;
 
     public FrequencyEditor(Settings settings, RadioReference radioReference,
                            PlaylistManager playlistManager, Level level)
@@ -210,7 +211,7 @@ public class FrequencyEditor extends VBox
             mFrequency = item.getDownlinkHz();
             getAlphaTagTextField().setText(item.getAlphaTag());
             getFrequencyTextField().setText(FREQUENCY_FORMATTER.format(item.getDownlink()));
-            getToneTextField().setText(item.getTone());
+            getToneTextField().setText(RadioReferenceTone.getToneField(item));
             updateMode(item.getMode());
             getSystemTextField().setText(category != null ? category.getName() : null);
             getSiteTextField().setText(subCategory != null ? subCategory.getName() : null);
@@ -379,7 +380,7 @@ public class FrequencyEditor extends VBox
             mCreateButton.setDisable(true);
             mCreateButton.setOnAction(event -> {
                 Channel channel = createChannel(mModeDecoderType, mFrequency, getSystemTextField().getText(),
-                    getSiteTextField().getText(), getNameTextField().getText());
+                    getSiteTextField().getText(), getNameTextField().getText(), getToneTextField().getText());
 
                 if(channel != null)
                 {
@@ -406,6 +407,15 @@ public class FrequencyEditor extends VBox
     }
 
     /**
+     * Sets the country of the frequencies shown, for the US narrowband correction
+     * @param unitedStates true for United States frequencies
+     */
+    public void setUnitedStates(boolean unitedStates)
+    {
+        mUnitedStates = unitedStates;
+    }
+
+    /**
      * Creates a channel configuration from the supplied values
      * @param modeDecoderType indicating the decoder type
      * @param frequency value
@@ -414,9 +424,11 @@ public class FrequencyEditor extends VBox
      * @param name value
      * @return configured channel or null
      */
-    private Channel createChannel(ModeDecoderType modeDecoderType, long frequency, String system, String site, String name)
+    private Channel createChannel(ModeDecoderType modeDecoderType, long frequency, String system, String site, String name,
+                                  String tone)
     {
-        return RadioReferenceChannelFactory.conventional(modeDecoderType, frequency, system, site, name);
+        return RadioReferenceChannelFactory.conventional(modeDecoderType, frequency, system, site, name, tone,
+            mUnitedStates);
     }
 
     private TextField getSystemTextField()
