@@ -27,6 +27,7 @@ import io.github.dsheirer.alias.Alias;
 import io.github.dsheirer.alias.AliasList;
 import io.github.dsheirer.alias.AliasModel;
 import io.github.dsheirer.audio.AudioSegment;
+import io.github.dsheirer.audio.broadcast.activity.StreamStatus;
 import io.github.dsheirer.audio.broadcast.AbstractAudioBroadcaster;
 import io.github.dsheirer.audio.broadcast.AudioRecording;
 import io.github.dsheirer.audio.broadcast.BroadcastEvent;
@@ -442,7 +443,9 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
             return false;
         }
         held.stage = Stage.DONE;
-        held.recording.removePendingReplay();
+        //A final status also releases this broadcaster's hold on the temporary recording
+        held.recording.setStatus(this, StreamStatus.NOT_SENT, "The Thinline Radio Core server didn't need this " +
+            "site's copy of the call");
         return true;
     }
 
@@ -582,7 +585,8 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
         held.stage = Stage.DONE;
         mHeld.remove(recordingId);
         BY_RECORDING.remove(recordingId);
-        held.recording.removePendingReplay();
+        //A final status also releases this broadcaster's hold on the temporary recording
+        held.recording.setStatus(this, StreamStatus.SENT, null);
     }
 
     private ObjectNode baseReport(String type, String recordingId, IdentifierCollection identifiers, long start, long duration)

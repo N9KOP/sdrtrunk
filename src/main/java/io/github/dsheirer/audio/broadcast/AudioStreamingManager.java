@@ -329,7 +329,7 @@ public class AudioStreamingManager implements Listener<AudioSegment>
      * @param identifierCollection to use for the streamed audio recording.
      * @param broadcastChannels to receive the audio recording
      */
-    private boolean processAudioSegment(AudioSegment audioSegment, IdentifierCollection identifierCollection,
+    private void processAudioSegment(AudioSegment audioSegment, IdentifierCollection identifierCollection,
                                      Set<BroadcastChannel> broadcastChannels)
     {
         processAudioSegment(audioSegment, identifierCollection, broadcastChannels, null);
@@ -372,7 +372,6 @@ public class AudioStreamingManager implements Listener<AudioSegment>
             }
 
             mAudioRecordingListener.receive(audioRecording);
-            return true;
         }
         catch(IOException ioe)
         {
@@ -380,7 +379,6 @@ public class AudioStreamingManager implements Listener<AudioSegment>
             addActivities(audioSegment, identifierCollection, broadcastChannels, selectingAliases, StreamStatus.ERROR,
                 "Error creating the temporary streaming recording: " + ioe.getMessage());
         }
-        return false;
     }
 
     /**
