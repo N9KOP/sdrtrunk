@@ -114,6 +114,11 @@ public class RadioReferencePlaylistActions
         {
             return EnumSet.of(DecoderType.MPT1327);
         }
+        else if(protocol.startsWith("edacs") && RadioReferenceDecoder.isExtendedAddressing(protocol))
+        {
+            //Only EDACS Extended Addressing is supported
+            return EnumSet.of(DecoderType.EDACS);
+        }
         else if(protocol.startsWith("motorola") && RadioReferenceDecoder.isMotorolaTypeIIVoice(site.voice()))
         {
             //Analog voice, or analog mixed with APCO25.  A Motorola site with APCO25 voice only is not supported.
@@ -124,7 +129,7 @@ public class RadioReferencePlaylistActions
             return EnumSet.of(DecoderType.TETRA);
         }
 
-        //EDACS and other control channels aren't supported
+        //Other control channels aren't supported
         return EnumSet.noneOf(DecoderType.class);
     }
 
@@ -339,6 +344,40 @@ public class RadioReferencePlaylistActions
                 disable(channel, onError);
             }
         }
+    }
+
+    /**
+     * Playlist channel that decodes the candidate: the site's channel (or the repeater's channel of a repeater site)
+     * for a site frequency, or a channel with the same protocol for a conventional frequency.
+     * @param playlist copy of the playlist channels, from {@link #getPlaylistChannels()}
+     * @param candidate to find
+     * @param site of a site frequency, or null for a conventional frequency
+     * @return channel, or null
+     */
+    public static Channel findCandidateChannel(List<Channel> playlist, FrequencyCandidate candidate, SiteRecord site)
+    {
+        if(candidate.isSiteFrequency())
+        {
+            if(site == null || getUnsupportedReason(site) != null)
+            {
+                return null;
+            }
+
+            return findChannel(playlist, isRepeaterSite(site) ? List.of(candidate.frequencyHz()) :
+                getControlFrequencies(site), getSiteDecoderTypes(site));
+        }
+
+        DecoderType decoderType = getDecoderType(candidate);
+        return decoderType != null ? findChannel(playlist, List.of(candidate.frequencyHz()),
+            getProtocolFamily(decoderType)) : null;
+    }
+
+    /**
+     * Copy of the playlist channels, safe to read from any thread
+     */
+    public List<Channel> getPlaylistChannels()
+    {
+        return getChannels();
     }
 
     /**

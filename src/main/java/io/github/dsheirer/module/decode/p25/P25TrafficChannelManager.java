@@ -115,6 +115,9 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
     private static final LoggingSuppressor LOGGING_SUPPRESSOR = new LoggingSuppressor(mLog);
     public static final String CHANNEL_START_REJECTED = "CHANNEL START REJECTED";
     public static final String MAX_TRAFFIC_CHANNELS_EXCEEDED = "MAX TRAFFIC CHANNELS EXCEEDED";
+    private static final String IGNORE_DATA_CALL = "DATA CALL";
+    private static final String IGNORE_DO_NOT_FOLLOW = "DO NOT FOLLOW";
+    private static final String IGNORE_UNALIASED_TALKGROUP = "UNALIASED TALKGROUP";
 
     private Queue<Channel> mAvailablePhase1TrafficChannelQueue = new LinkedTransferQueue<>();
     private Queue<Channel> mAvailablePhase2TrafficChannelQueue = new LinkedTransferQueue<>();
@@ -251,6 +254,7 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
                 for(int x = 0; x < trafficChannelPoolSize; x++)
                 {
                     Channel trafficChannel = new Channel("T-" + mParentChannel.getName(), ChannelType.TRAFFIC);
+                    trafficChannel.setParentChannel(mParentChannel);
                     trafficChannel.setAliasListName(mParentChannel.getAliasListName());
                     trafficChannel.setSystem(mParentChannel.getSystem());
                     trafficChannel.setSite(mParentChannel.getSite());
@@ -282,6 +286,7 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
                 for(int x = 0; x < trafficChannelPoolSize; x++)
                 {
                     Channel trafficChannel = new Channel("T-" + mParentChannel.getName(), ChannelType.TRAFFIC);
+                    trafficChannel.setParentChannel(mParentChannel);
                     trafficChannel.setAliasListName(mParentChannel.getAliasListName());
                     trafficChannel.setSystem(mParentChannel.getSystem());
                     trafficChannel.setSite(mParentChannel.getSite());
@@ -1280,11 +1285,13 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
     }
 
     /**
-     * Sets the control channel's alias list, used to identify unaliased talkgroups when the channel is configured to
-     * ignore them.
+     * Sets the control channel's alias list, used for Do Not Follow aliases and to identify unaliased talkgroups when
+     * the channel is configured to ignore them.
      */
+    @Override
     public void setAliasList(AliasList aliasList)
     {
+        super.setAliasList(aliasList);
         mAliasList = aliasList;
     }
 
@@ -1302,35 +1309,6 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
     }
 
     /**
-     * Reason a grant is left untuned, or null to tune it.
-     */
-    private String getIgnoreReason(ServiceOptions serviceOptions, IdentifierCollection ic, boolean isDataChannelGrant,
-                                   DecodeEventType decodeEventType)
-    {
-        if(mIgnoreDataCalls && isDataGrant(isDataChannelGrant, decodeEventType))
-        {
-            return "DATA CALL";
-        }
-
-        if(isUnaliasedTalkgroup(ic))
-        {
-            return "UNALIASED TALKGROUP";
-        }
-
-        return null;
-    }
-
-    /**
-     * Some data grants (L3Harris private and unit-to-unit data) are typed as data calls without being listed as data
-     * channel grants, so the event type is checked as well.
-     */
-    private static boolean isDataGrant(boolean isDataChannelGrant, DecodeEventType decodeEventType)
-    {
-        return isDataChannelGrant || decodeEventType == DecodeEventType.DATA_CALL ||
-            decodeEventType == DecodeEventType.DATA_CALL_ENCRYPTED;
-    }
-
-    /**
      * Calls announced by this control channel and what became of each, for node health reports.  Counted from the
      * first channel grant, as on DMR and NXDN: a conventional P25 channel, which grants none, is reported as a channel
      * whatever control messages (a call alert, a status) it decodes, never as a trunked site with no calls.
@@ -1343,6 +1321,47 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
         }
 
         return mCallTally;
+    }
+
+    /**
+     * Reason a grant is left untuned, or null to tune it.
+     */
+    private String getIgnoreReason(IdentifierCollection ic, boolean isDataChannelGrant, DecodeEventType decodeEventType)
+    {
+        if(mIgnoreDataCalls && isDataGrant(isDataChannelGrant, decodeEventType))
+        {
+            return IGNORE_DATA_CALL;
+        }
+
+        if(isDoNotFollow(ic.getToIdentifier()))
+        {
+            return IGNORE_DO_NOT_FOLLOW;
+        }
+
+        if(isUnaliasedTalkgroup(ic))
+        {
+            return IGNORE_UNALIASED_TALKGROUP;
+        }
+
+        return null;
+    }
+
+    /**
+     * Health report outcome for a grant left untuned for the reason from getIgnoreReason().
+     */
+    private static CallOutcome ignoreOutcome(String ignoreReason)
+    {
+        return IGNORE_DATA_CALL.equals(ignoreReason) ? CallOutcome.DATA : CallOutcome.IGNORED;
+    }
+
+    /**
+     * Some data grants (L3Harris private and unit-to-unit data) are typed as data calls without being listed as data
+     * channel grants, so the event type is checked as well.
+     */
+    private static boolean isDataGrant(boolean isDataChannelGrant, DecodeEventType decodeEventType)
+    {
+        return isDataChannelGrant || decodeEventType == DecodeEventType.DATA_CALL ||
+            decodeEventType == DecodeEventType.DATA_CALL_ENCRYPTED;
     }
 
     /**
@@ -1363,7 +1382,7 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
                                                   boolean isDataChannelGrant, long timestamp, String context)
     {
         long frequency = apco25Channel.getDownlinkFrequency();
-        String ignoreReason = getIgnoreReason(serviceOptions, ic, isDataChannelGrant, decodeEventType);
+        String ignoreReason = getIgnoreReason(ic, isDataChannelGrant, decodeEventType);
         boolean ignore = ignoreReason != null;
 
         P25ChannelEventTracker tracker = getTrackerRemoveIfStale(frequency, P25P1Message.TIMESLOT_1, timestamp);
@@ -1437,7 +1456,7 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
                         .identifiers(ic)
                         .build();
                 tracker = new P25ChannelEventTracker(event);
-                tracker.tally(calls(), CallOutcome.DATA);
+                tracker.tally(calls(), ignoreOutcome(ignoreReason));
                 addTracker(tracker, frequency, P25P1Message.TIMESLOT_1);
                 broadcast(tracker);
             }
@@ -1558,7 +1577,7 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
         int timeslot = apco25Channel.getTimeslot();
         long frequency = apco25Channel.getDownlinkFrequency();
         ic.setTimeslot(timeslot);
-        String ignoreReason = getIgnoreReason(serviceOptions, ic, isDataChannelGrant, decodeEventType);
+        String ignoreReason = getIgnoreReason(ic, isDataChannelGrant, decodeEventType);
         boolean ignore = ignoreReason != null;
 
         P25ChannelEventTracker tracker = getTrackerRemoveIfStale(apco25Channel, timestamp);
@@ -1634,7 +1653,7 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
                 .build();
 
             tracker = new P25ChannelEventTracker(event);
-            tracker.tally(calls(), CallOutcome.DATA);
+            tracker.tally(calls(), ignoreOutcome(ignoreReason));
             addTracker(tracker, frequency, timeslot);
             broadcast(tracker);
             return;

@@ -63,6 +63,15 @@ import io.github.dsheirer.module.decode.dmr.channel.DmrRestLsn;
 import io.github.dsheirer.module.decode.dmr.message.DMRMessage;
 import io.github.dsheirer.module.decode.dmr.message.filter.DmrMessageFilterSet;
 import io.github.dsheirer.module.decode.event.DecodeEvent;
+import io.github.dsheirer.module.decode.edacs.DecodeConfigEDACS;
+import io.github.dsheirer.module.decode.edacs.EDACSAnalogTrafficDecoderState;
+import io.github.dsheirer.module.decode.edacs.EDACSDecoder;
+import io.github.dsheirer.module.decode.edacs.EDACSDecoderState;
+import io.github.dsheirer.module.decode.edacs.EDACSMessageFilter;
+import io.github.dsheirer.module.decode.edacs.EDACSProVoiceAudioModule;
+import io.github.dsheirer.module.decode.edacs.EDACSProVoiceDecoder;
+import io.github.dsheirer.module.decode.edacs.EDACSTrafficChannelManager;
+import io.github.dsheirer.module.decode.edacs.type.VoiceMode;
 import io.github.dsheirer.module.decode.fleetsync2.Fleetsync2Decoder;
 import io.github.dsheirer.module.decode.fleetsync2.Fleetsync2DecoderState;
 import io.github.dsheirer.module.decode.fleetsync2.FleetsyncMessageFilter;
@@ -153,7 +162,6 @@ import org.slf4j.LoggerFactory;
 public class DecoderFactory
 {
     private final static Logger mLog = LoggerFactory.getLogger(DecoderFactory.class);
-    private static final double FM_CHANNEL_BANDWIDTH = 12500.0;
     private static final boolean AUDIO_FILTER_ENABLE = true;
 
     /**
@@ -206,6 +214,10 @@ public class DecoderFactory
                 processDMR(channel, settings, modules, aliasList, (DecodeConfigDMR)decodeConfig,
                     trafficChannelManager, channelDescriptor);
                 break;
+            case EDACS:
+                processEDACS(settings, channel, modules, aliasList, decodeConfig, trafficChannelManager,
+                    channelDescriptor);
+                break;
             case LTR:
                 processLTRStandard(channel, modules, aliasList, (DecodeConfigLTRStandard) decodeConfig);
                 break;
@@ -223,7 +235,7 @@ public class DecoderFactory
                 processNXDN(channel, settings, modules, aliasList, decodeConfig, trafficChannelManager, channelDescriptor);
                 break;
             case PASSPORT:
-                processPassport(channel, modules, aliasList, decodeConfig);
+                processPassport(channel, modules, aliasList, (DecodeConfigPassport) decodeConfig);
                 break;
             case P25_PHASE1:
                 processP25Phase1(channel, settings, modules, aliasList, trafficChannelManager, channelDescriptor);
@@ -243,6 +255,14 @@ public class DecoderFactory
         }
 
         configureTalkerAliasAutoAdd(channel, modules, aliasModel);
+
+        for(Module module: modules)
+        {
+            if(module instanceof TrafficChannelManager tcm)
+            {
+                tcm.setAliasList(aliasList);
+            }
+        }
 
         return modules;
     }
@@ -497,7 +517,7 @@ public class DecoderFactory
      * @param aliasList for the channel
      * @param decodeConfig for the channel
      */
-    private static void processPassport(Channel channel, List<Module> modules, AliasList aliasList, DecodeConfiguration decodeConfig) {
+    private static void processPassport(Channel channel, List<Module> modules, AliasList aliasList, DecodeConfigPassport decodeConfig) {
         modules.add(new PassportDecoder(decodeConfig));
         modules.add(new PassportDecoderState());
         List<AbstractAudioFilter> filterList = new ArrayList<>();
@@ -505,7 +525,7 @@ public class DecoderFactory
         modules.add(new AudioModule(aliasList, filterList));
         if(channel.getSourceConfiguration().getSourceType() == SourceType.TUNER)
         {
-            modules.add(new FMDemodulatorModule(FM_CHANNEL_BANDWIDTH));
+            modules.add(new FMDemodulatorModule(decodeConfig.getChannelBandwidth()));
         }
     }
 
@@ -538,7 +558,7 @@ public class DecoderFactory
         SourceType sourceType = channel.getSourceConfiguration().getSourceType();
         if(sourceType == SourceType.TUNER || sourceType == SourceType.TUNER_MULTIPLE_FREQUENCIES)
         {
-            modules.add(new FMDemodulatorModule(FM_CHANNEL_BANDWIDTH));
+            modules.add(new FMDemodulatorModule(decodeConfig.getChannelBandwidth()));
         }
 
         if(channelType == ChannelType.STANDARD)
@@ -577,7 +597,7 @@ public class DecoderFactory
         modules.add(new AudioModule(aliasList, filterList));
         if(channel.getSourceConfiguration().getSourceType() == SourceType.TUNER)
         {
-            modules.add(new FMDemodulatorModule(FM_CHANNEL_BANDWIDTH));
+            modules.add(new FMDemodulatorModule(decodeConfig.getChannelBandwidth()));
         }
     }
 
@@ -597,7 +617,71 @@ public class DecoderFactory
         modules.add(new AudioModule(aliasList, filterList));
         if(channel.getSourceConfiguration().getSourceType() == SourceType.TUNER)
         {
-            modules.add(new FMDemodulatorModule(FM_CHANNEL_BANDWIDTH));
+            modules.add(new FMDemodulatorModule(decodeConfig.getChannelBandwidth()));
+        }
+    }
+
+    /**
+     * Creates decoder modules for an EDACS control channel or traffic channel
+     * @param settings instance
+     * @param channel configuration
+     * @param modules collection to add to
+     * @param aliasList for the channel
+     * @param decodeConfig for the channel
+     * @param trafficChannelManager of the control channel, when this is a traffic channel
+     * @param channelDescriptor to preload into the decoder state as the current channel
+     */
+    private static void processEDACS(Settings settings, Channel channel, List<Module> modules,
+                                     AliasList aliasList, DecodeConfiguration decodeConfig,
+                                     TrafficChannelManager trafficChannelManager,
+                                     IChannelDescriptor channelDescriptor)
+    {
+        if(!(decodeConfig instanceof DecodeConfigEDACS config))
+        {
+            throw new IllegalArgumentException("Can't create EDACS decoder - unrecognized decode config type: " +
+                (decodeConfig != null ? decodeConfig.getClass() : "null/empty"));
+        }
+
+        if(channel.isTrafficChannel())
+        {
+            if(config.getVoiceMode() == VoiceMode.PROVOICE)
+            {
+                //Digital traffic channel: ProVoice framing and IMBE audio via the JMBE library
+                modules.add(new EDACSProVoiceDecoder(config.getProVoiceVoiceMarkerValue()));
+                EDACSDecoderState decoderState = new EDACSDecoderState(channel,
+                    trafficChannelManager instanceof EDACSTrafficChannelManager edacs ? edacs : null);
+                decoderState.setCurrentChannel(channelDescriptor);
+                modules.add(decoderState);
+                modules.add(new EDACSProVoiceAudioModule(settings, aliasList));
+            }
+            else
+            {
+                //Analog traffic channel
+                DecodeConfigNBFM nbfmConfig = new DecodeConfigNBFM();
+                modules.add(new NBFMDecoder(nbfmConfig));
+                modules.add(new EDACSAnalogTrafficDecoderState(channel.getName(), nbfmConfig));
+                List<AbstractAudioFilter> filterList = new ArrayList<>();
+                filterList.add(new HighPassAudioFilter());
+                modules.add(new AudioModule(aliasList, 0, 60000, filterList));
+            }
+        }
+        else
+        {
+            //Control channel: data only, audio is on the traffic channels
+            modules.add(new EDACSDecoder(config.isEsk()));
+            EDACSTrafficChannelManager tcm = new EDACSTrafficChannelManager(config.getTrafficChannelPoolSize());
+            tcm.createTrafficChannels(channel, config);
+            modules.add(tcm);
+            modules.add(new EDACSDecoderState(channel, tcm));
+
+            //Add a channel rotation monitor when we have multiple control channel frequencies specified
+            if(channel.getSourceConfiguration() instanceof SourceConfigTunerMultipleFrequency sctmf &&
+                    sctmf.hasMultipleFrequencies())
+            {
+                List<State> activeStates = new ArrayList<>();
+                activeStates.add(State.CONTROL);
+                modules.add(new ChannelRotationMonitor(activeStates, sctmf.getFrequencyRotationDelay()));
+            }
         }
     }
 
@@ -951,6 +1035,9 @@ public class DecoderFactory
             case DMR:
                 filters.add(new DmrMessageFilterSet());
                 break;
+            case EDACS:
+                filters.add(new EDACSMessageFilter());
+                break;
             case FLEETSYNC2:
                 filters.add(new FleetsyncMessageFilter());
                 break;
@@ -1019,6 +1106,8 @@ public class DecoderFactory
                 return new DecodeConfigLTRNet();
             case MPT1327:
                 return new DecodeConfigMPT1327();
+            case EDACS:
+                return new DecodeConfigEDACS();
             case NBFM:
                 return new DecodeConfigNBFM();
             case NXDN:
@@ -1073,11 +1162,13 @@ public class DecoderFactory
                     DecodeConfigLTRNet originalLTRNet = (DecodeConfigLTRNet)config;
                     DecodeConfigLTRNet copyLTRNet = new DecodeConfigLTRNet();
                     copyLTRNet.setMessageDirection(originalLTRNet.getMessageDirection());
+                    copyLTRNet.setBandwidth(originalLTRNet.getBandwidth());
                     return copyLTRNet;
                 case LTR:
                     DecodeConfigLTRStandard originalLTRStandard = (DecodeConfigLTRStandard)config;
                     DecodeConfigLTRStandard copyLTRStandard = new DecodeConfigLTRStandard();
                     copyLTRStandard.setMessageDirection(originalLTRStandard.getMessageDirection());
+                    copyLTRStandard.setBandwidth(originalLTRStandard.getBandwidth());
                     return copyLTRStandard;
                 case MPT1327:
                     DecodeConfigMPT1327 originalMPT = (DecodeConfigMPT1327)config;
@@ -1086,6 +1177,7 @@ public class DecoderFactory
                     copyMPT.setChannelMapName(originalMPT.getChannelMapName());
                     copyMPT.setSync(originalMPT.getSync());
                     copyMPT.setTrafficChannelPoolSize(originalMPT.getTrafficChannelPoolSize());
+                    copyMPT.setBandwidth(originalMPT.getBandwidth());
                     return copyMPT;
                 case NBFM:
                     DecodeConfigNBFM origNBFM = (DecodeConfigNBFM)config;
@@ -1167,7 +1259,18 @@ public class DecoderFactory
                     copyMoto.setObtOffset(originalMoto.getObtOffset());
                     return copyMoto;
                 case PASSPORT:
-                    return new DecodeConfigPassport();
+                    DecodeConfigPassport copyPassport = new DecodeConfigPassport();
+                    copyPassport.setBandwidth(((DecodeConfigPassport)config).getBandwidth());
+                    return copyPassport;
+                case EDACS:
+                    DecodeConfigEDACS originalEDACS = (DecodeConfigEDACS)config;
+                    DecodeConfigEDACS copyEDACS = new DecodeConfigEDACS();
+                    copyEDACS.setLcnFrequencies(originalEDACS.getLcnFrequencies());
+                    copyEDACS.setVoiceMode(originalEDACS.getVoiceMode());
+                    copyEDACS.setTrafficChannelPoolSize(originalEDACS.getTrafficChannelPoolSize());
+                    copyEDACS.setProVoiceVoiceMarker(originalEDACS.getProVoiceVoiceMarker());
+                    copyEDACS.setEsk(originalEDACS.isEsk());
+                    return copyEDACS;
                 default:
                     throw new IllegalArgumentException("Unrecognized decoder configuration type:" + config.getDecoderType());
             }
