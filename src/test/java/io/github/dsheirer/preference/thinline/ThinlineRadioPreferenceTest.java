@@ -17,9 +17,8 @@
  * ****************************************************************************
  */
 
-package io.github.dsheirer.settings.thinline;
+package io.github.dsheirer.preference.thinline;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -170,12 +169,5 @@ public class ThinlineRadioPreferenceTest
         protected void flushSpi()
         {
         }
-    }
-
-    @Test
-    public void storageNodeKeepsEarlierLocation()
-    {
-        //Earlier versions stored these settings in the node of the io.github.dsheirer.preference.thinline package
-        assertEquals("/io/github/dsheirer/preference/thinline", ThinlineRadioPreference.NODE);
     }
 }

@@ -37,6 +37,7 @@ import io.github.dsheirer.identifier.IdentifierUpdateNotification;
 import io.github.dsheirer.identifier.decoder.DecoderLogicalChannelNameIdentifier;
 import io.github.dsheirer.module.Module;
 import io.github.dsheirer.module.ProcessingChain;
+import io.github.dsheirer.channel.metadata.SignalLevelMonitor;
 import io.github.dsheirer.module.decode.DecodeQuality;
 import io.github.dsheirer.module.decode.DecoderFactory;
 import io.github.dsheirer.module.decode.DecoderType;
@@ -46,7 +47,6 @@ import io.github.dsheirer.module.decode.p25.phase2.P25P2TrafficDiagnostics;
 import io.github.dsheirer.module.decode.event.IDecodeEvent;
 import io.github.dsheirer.module.log.EventLogManager;
 import io.github.dsheirer.settings.Settings;
-import io.github.dsheirer.settings.source.TunerSettings;
 import io.github.dsheirer.record.RecorderFactory;
 import io.github.dsheirer.sample.Broadcaster;
 import io.github.dsheirer.sample.Listener;
@@ -565,35 +565,27 @@ public class ChannelProcessingManager implements Listener<ChannelEvent>
             processingChain.addModule(diagnostics);
         }
 
-        //One monitor feeds the Now Playing Signal column, when that setting is on, and the Thinline decode quality
-        //log and Phase 2 traffic diagnostics.  It measures only while one of them needs the level.
-        TunerSettings tunerSettings = mSettings.getTunerSettings();
-        processingChain.addModule(new SignalLevelMonitor(
-            () -> tunerSettings.isChannelSignalLevel() || tunerSettings.isDecodeQualityLogging() || diagnostics != null,
-            level -> {
-                if(tunerSettings.isChannelSignalLevel())
-                {
-                    for(ChannelMetadata channelMetadata: processingChain.getChannelState().getChannelMetadata())
-                    {
-                        channelMetadata.setSignalLevel(level);
-                    }
-                }
+        processingChain.addModule(new SignalLevelMonitor(mSettings.getTunerSettings()::isChannelSignalLevel, level -> {
+            for(ChannelMetadata channelMetadata: processingChain.getChannelState().getChannelMetadata())
+            {
+                channelMetadata.setSignalLevel(level);
+            }
 
-                if(owner != null)
-                {
-                    DecodeQuality.setSignalLevel(owner, level);
-                }
+            if(owner != null)
+            {
+                DecodeQuality.setSignalLevel(owner, level);
+            }
 
-                if(diagnostics != null)
-                {
-                    diagnostics.setSignalLevel(level);
-                }
-            }, () -> {
-                for(ChannelMetadata channelMetadata: processingChain.getChannelState().getChannelMetadata())
-                {
-                    channelMetadata.clearSignalLevel();
-                }
-            }));
+            if(diagnostics != null)
+            {
+                diagnostics.setSignalLevel(level);
+            }
+        }, () -> {
+            for(ChannelMetadata channelMetadata: processingChain.getChannelState().getChannelMetadata())
+            {
+                channelMetadata.clearSignalLevel();
+            }
+        }));
 
         //Post preload data from the request to the event bus.  Modules that can handle preload data will annotate
         //their processor method with @Subscribe to receive each specific preload data content class.

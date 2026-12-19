@@ -39,6 +39,7 @@ import javafx.scene.layout.GridPane;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import io.github.dsheirer.gui.control.AccessibleToggleSwitch;
+import javafx.scene.control.Tooltip;
 import org.controlsfx.control.ToggleSwitch;
 
 /**
@@ -179,7 +180,7 @@ public class RdioScannerEditor extends AbstractBroadcastEditor<RdioScannerConfig
         {
             return false;
         }
-        String key = playlistManager.getSettings().getThinlineRadioPreference().getApiKey();
+        String key = playlistManager.getSettings().getThinlineRadioSettings().getApiKey();
         return key != null && !key.isBlank();
     }
 
@@ -278,16 +279,6 @@ public class RdioScannerEditor extends AbstractBroadcastEditor<RdioScannerConfig
             GridPane.setConstraints(getMaxAgeTextField(), 1, row);
             mEditorPane.getChildren().add(getMaxAgeTextField());
 
-            Label includeInterconnectLabel = new Label("Upload Telephone Interconnect");
-            includeInterconnectLabel.setLabelFor(getIncludeInterconnectToggleSwitch());
-            includeInterconnectLabel.setTooltip(getIncludeInterconnectTooltip());
-            GridPane.setHalignment(includeInterconnectLabel, HPos.RIGHT);
-            GridPane.setConstraints(includeInterconnectLabel, 0, ++row);
-            mEditorPane.getChildren().add(includeInterconnectLabel);
-
-            GridPane.setConstraints(getIncludeInterconnectToggleSwitch(), 1, row);
-            mEditorPane.getChildren().add(getIncludeInterconnectToggleSwitch());
-
             Node trailing = getTrailingNode();
             if(trailing != null)
             {
@@ -307,6 +298,15 @@ public class RdioScannerEditor extends AbstractBroadcastEditor<RdioScannerConfig
                 GridPane.setConstraints(getSwitchToCoreButton(), 1, ++row);
                 mEditorPane.getChildren().add(getSwitchToCoreButton());
             }
+            Label includeInterconnectLabel = new Label("Upload Telephone Interconnect");
+            includeInterconnectLabel.setLabelFor(getIncludeInterconnectToggleSwitch());
+            includeInterconnectLabel.setTooltip(getIncludeInterconnectTooltip());
+            GridPane.setHalignment(includeInterconnectLabel, HPos.RIGHT);
+            GridPane.setConstraints(includeInterconnectLabel, 0, ++row);
+            mEditorPane.getChildren().add(includeInterconnectLabel);
+
+            GridPane.setConstraints(getIncludeInterconnectToggleSwitch(), 1, row);
+            mEditorPane.getChildren().add(getIncludeInterconnectToggleSwitch());
 
         }
 

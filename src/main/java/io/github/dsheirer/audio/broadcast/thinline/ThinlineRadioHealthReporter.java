@@ -40,7 +40,7 @@ import io.github.dsheirer.controller.channel.ChannelProcessingManager;
 import io.github.dsheirer.module.ProcessingChain;
 import io.github.dsheirer.module.decode.DecoderType;
 import io.github.dsheirer.settings.Settings;
-import io.github.dsheirer.settings.thinline.ThinlineRadioPreference;
+import io.github.dsheirer.preference.thinline.ThinlineRadioPreference;
 import io.github.dsheirer.properties.SystemProperties;
 import io.github.dsheirer.source.tuner.Tuner;
 import io.github.dsheirer.source.tuner.manager.DiscoveredTuner;
@@ -51,9 +51,8 @@ import java.net.URI;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Supplier;
+import javax.swing.JFrame;
 import javafx.application.Platform;
-import javafx.stage.Stage;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -90,7 +89,7 @@ public class ThinlineRadioHealthReporter
         DecoderType.LTR_NET, DecoderType.MPT1327, DecoderType.NXDN, DecoderType.PASSPORT, DecoderType.P25_PHASE1,
         DecoderType.P25_PHASE2);
 
-    private final Settings mUserPreferences;
+    private final Settings mSettings;
     private final BroadcastModel mBroadcastModel;
     private final ChannelModel mChannelModel;
     private final ChannelProcessingManager mChannelProcessingManager;
@@ -113,20 +112,20 @@ public class ThinlineRadioHealthReporter
     private String mLastSignature = "";
     private boolean mSiteReporting;
 
-    public ThinlineRadioHealthReporter(Settings userPreferences, BroadcastModel broadcastModel,
+    public ThinlineRadioHealthReporter(Settings settings, BroadcastModel broadcastModel,
                                        ChannelModel channelModel, ChannelProcessingManager channelProcessingManager,
                                        TunerManager tunerManager, AliasModel aliasModel, ChannelMapModel channelMapModel,
-                                       Supplier<Stage> stage)
+                                       JFrame frame)
     {
-        mUserPreferences = userPreferences;
+        mSettings = settings;
         mBroadcastModel = broadcastModel;
         mChannelModel = channelModel;
         mChannelProcessingManager = channelProcessingManager;
         mTunerManager = tunerManager;
-        mControl = new ThinlineRadioControl(userPreferences, broadcastModel, channelModel, channelProcessingManager,
+        mControl = new ThinlineRadioControl(settings, broadcastModel, channelModel, channelProcessingManager,
             tunerManager, aliasModel, channelMapModel, node -> mSocket.send(node), this::snapshotBroadcasts,
             this::remotePermissions);
-        mDesktop = new ThinlineRadioDesktop(stage, mSocket::trySend, mSocket::send, mSocket::isReady);
+        mDesktop = new ThinlineRadioDesktop(frame, mSocket::trySend, mSocket::send, mSocket::isReady);
     }
 
     public void start()
@@ -173,7 +172,7 @@ public class ThinlineRadioHealthReporter
     {
         try
         {
-            ThinlineRadioPreference preference = mUserPreferences.getThinlineRadioPreference();
+            ThinlineRadioPreference preference = mSettings.getThinlineRadioSettings();
             boolean siteActive = preference.isEnabled() && !preference.getUrl().isBlank() &&
                 !preference.getApiKey().isBlank();
             if(siteActive)
@@ -321,7 +320,7 @@ public class ThinlineRadioHealthReporter
 
     private boolean postSite(boolean reporting, ArrayNode tuners, ArrayNode channels)
     {
-        ThinlineRadioPreference preference = mUserPreferences.getThinlineRadioPreference();
+        ThinlineRadioPreference preference = mSettings.getThinlineRadioSettings();
         String url = healthUrl(preference.getUrl());
 
         if(url == null || preference.getApiKey().isBlank())
@@ -340,7 +339,7 @@ public class ThinlineRadioHealthReporter
 
     private boolean socketActive()
     {
-        ThinlineRadioPreference preference = mUserPreferences.getThinlineRadioPreference();
+        ThinlineRadioPreference preference = mSettings.getThinlineRadioSettings();
         return preference.isEnabled() && !preference.getUrl().isBlank() && !preference.getApiKey().isBlank();
     }
 
@@ -356,7 +355,7 @@ public class ThinlineRadioHealthReporter
         String error = "";
 
         ThinlineRadioPreference.Remote needed = requiredRemote(name, command);
-        if(needed != null && !mUserPreferences.getThinlineRadioPreference().isRemoteAllowed(needed))
+        if(needed != null && !mSettings.getThinlineRadioSettings().isRemoteAllowed(needed))
         {
             if("desktopInput".equals(name))
             {
@@ -436,7 +435,7 @@ public class ThinlineRadioHealthReporter
     private ObjectNode remotePermissions()
     {
         ObjectNode permissions = MAPPER.createObjectNode();
-        ThinlineRadioPreference preference = mUserPreferences.getThinlineRadioPreference();
+        ThinlineRadioPreference preference = mSettings.getThinlineRadioSettings();
         for(ThinlineRadioPreference.Remote remote: ThinlineRadioPreference.Remote.values())
         {
             permissions.put(remote.key(), preference.isRemoteAllowed(remote));
@@ -503,7 +502,7 @@ public class ThinlineRadioHealthReporter
     {
         ArrayNode alerts = MAPPER.createArrayNode();
 
-        if(mUserPreferences.getThinlineRadioPreference().isAlertUploader())
+        if(mSettings.getThinlineRadioSettings().isAlertUploader())
         {
             alerts.add("uploader_error");
         }
@@ -513,7 +512,7 @@ public class ThinlineRadioHealthReporter
 
     private ArrayNode siteAlerts()
     {
-        ThinlineRadioPreference preference = mUserPreferences.getThinlineRadioPreference();
+        ThinlineRadioPreference preference = mSettings.getThinlineRadioSettings();
         ArrayNode alerts = MAPPER.createArrayNode();
 
         if(preference.isAlertTuner())
@@ -845,7 +844,7 @@ public class ThinlineRadioHealthReporter
         {
             return true;
         }
-        if(!mUserPreferences.getThinlineRadioPreference().isTrunkedChannel(key, inControl))
+        if(!mSettings.getThinlineRadioSettings().isTrunkedChannel(key, inControl))
         {
             return false;
         }

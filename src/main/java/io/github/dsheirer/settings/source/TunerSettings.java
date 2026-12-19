@@ -35,13 +35,14 @@ public class TunerSettings extends AbstractSettings
     public static final ChannelizerType DEFAULT_CHANNELIZER_TYPE = ChannelizerType.POLYPHASE;
     public static final RspDuoSelectionMode DEFAULT_RSP_DUO_TUNER_MODE = RspDuoSelectionMode.DUAL;
     public static final boolean DEFAULT_CHANNEL_SIGNAL_LEVEL = false;
+    public static final boolean DEFAULT_DECODE_QUALITY_LOGGING = false;
     private final static Logger mLog = LoggerFactory.getLogger(TunerSettings.class);
 
     private ChannelizerType mChannelizerType;
     private RspDuoSelectionMode mRspDuoSelectionMode;
-    private Boolean mDecodeQualityLogging;
     //Changed on the JavaFX thread and read on the channel sample threads
     private volatile Boolean mChannelSignalLevel;
+    private volatile Boolean mDecodeQualityLogging;
 
     /**
      * Constructs a tuner setting with the update listener
@@ -120,32 +121,6 @@ public class TunerSettings extends AbstractSettings
     }
 
     /**
-     * Indicates if the decode quality of each control and conventional channel is periodically logged with the
-     * channel's position in its tuner's band.
-     * @return true if enabled, default false
-     */
-    public boolean isDecodeQualityLogging()
-    {
-        if(mDecodeQualityLogging == null)
-        {
-            mDecodeQualityLogging = Setting.TUNER_DECODE_QUALITY_LOGGING.getBoolean(false);
-        }
-
-        return mDecodeQualityLogging;
-    }
-
-    /**
-     * Sets the decode quality logging option
-     * @param enabled true to log decode quality
-     */
-    public void setDecodeQualityLogging(boolean enabled)
-    {
-        mDecodeQualityLogging = enabled;
-        Setting.TUNER_DECODE_QUALITY_LOGGING.putBoolean(enabled);
-        notifySettingsUpdated();
-    }
-
-    /**
      * Indicates if each channel measures its signal level for the Now Playing Signal column.
      * @return true if enabled.  Default is false, since the measurement adds processing to every channel.
      */
@@ -168,6 +143,31 @@ public class TunerSettings extends AbstractSettings
     {
         mChannelSignalLevel = enabled;
         Setting.TUNER_CHANNEL_SIGNAL_LEVEL.putBoolean(enabled);
+        notifySettingsUpdated();
+    }
+
+    /**
+     * Indicates if decode quality of each standard channel is logged.
+     * @return true if enabled.  Default is false.
+     */
+    public boolean isDecodeQualityLogging()
+    {
+        if(mDecodeQualityLogging == null)
+        {
+            mDecodeQualityLogging = Setting.TUNER_DECODE_QUALITY_LOGGING.getBoolean(DEFAULT_DECODE_QUALITY_LOGGING);
+        }
+
+        return mDecodeQualityLogging;
+    }
+
+    /**
+     * Sets decode quality logging.  The reporter starts or stops without a restart.
+     * @param enabled true to log decode quality
+     */
+    public void setDecodeQualityLogging(boolean enabled)
+    {
+        mDecodeQualityLogging = enabled;
+        Setting.TUNER_DECODE_QUALITY_LOGGING.putBoolean(enabled);
         notifySettingsUpdated();
     }
 }

@@ -30,8 +30,8 @@ import io.github.dsheirer.gui.settings.map.MapSettingsPage;
 import io.github.dsheirer.gui.settings.playback.PlaybackSettingsPage;
 import io.github.dsheirer.gui.settings.radioreference.RadioReferenceSettingsPage;
 import io.github.dsheirer.gui.settings.record.RecordingSettingsPage;
-import io.github.dsheirer.gui.settings.thinline.ThinlineRadioSettingsPage;
 import io.github.dsheirer.gui.settings.tuner.TunerSettingsPage;
+import io.github.dsheirer.gui.preference.thinline.ThinlineRadioPreferenceEditor;
 import io.github.dsheirer.gui.settings.web.WebAccountsSettingsPage;
 import io.github.dsheirer.gui.settings.web.WebServerSettingsPage;
 import java.util.function.Function;
@@ -86,15 +86,15 @@ public enum SettingsPageType
     MAP(Group.SERVICES, "Map", FontAwesome.MAP,
         "Map tiles and the layers shown on the Map tab.",
         context -> new MapSettingsPage(context.settings())),
-    THINLINE_RADIO(Group.SERVICES, "Thinline Radio", FontAwesome.CLOUD,
-        "Site health reporting to Thinline Radio and what its admins may change remotely.",
-        context -> new ThinlineRadioSettingsPage(context.settings())),
     WEB_SERVER(Group.SERVICES, "Web Server", FontAwesome.SERVER,
         "The web API: listen address, HTTPS and the initial administrator account.",
         context -> new WebServerSettingsPage(context.settings(), context.webServer())),
     WEB_ACCOUNTS(Group.SERVICES, "Web Accounts", FontAwesome.USERS,
         "Web page and API accounts: approve requests, see who is active, reset passwords and create API tokens.",
-        context -> new WebAccountsSettingsPage(context.settings(), context.webServer()));
+        context -> new WebAccountsSettingsPage(context.settings(), context.webServer())),
+    THINLINE_RADIO(Group.SERVICES, "Thinline Radio", FontAwesome.HEARTBEAT,
+        "Site health reporting and what Thinline Radio may change on this computer.",
+        context -> new ThinlineRadioPreferenceEditor(context.settings()));
 
     private final Group mGroup;
     private final String mTitle;

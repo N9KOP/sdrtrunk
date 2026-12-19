@@ -71,7 +71,13 @@ public class P25TrafficChannelManagerGrantFilterTest
 
         Harness(DecodeConfigP25 config, boolean doNotFollowUnaliased)
         {
+            this(config, doNotFollowUnaliased, false);
+        }
+
+        Harness(DecodeConfigP25 config, boolean doNotFollowUnaliased, boolean ignoreUnaliased)
+        {
             Channel parent = new Channel("control");
+            config.setIgnoreUnaliasedTalkgroups(ignoreUnaliased);
             parent.setDecodeConfiguration(config);
             mManager = new P25TrafficChannelManager(parent);
             mManager.setAliasList(aliasList(doNotFollowUnaliased));
@@ -228,6 +234,33 @@ public class P25TrafficChannelManagerGrantFilterTest
         Harness h = new Harness(phase1(false), false);
         p1Grant(h, fdma(10), UNALIASED_TALKGROUP);
         assertEquals(List.of(BASE + 10 * SPACING), h.mStartedFrequencies);
+    }
+
+    @Test
+    void phase1UnaliasedTalkgroupIsIgnoredWhenOptionEnabled()
+    {
+        Harness h = new Harness(phase1(false), false, true);
+        p1Grant(h, fdma(10), UNALIASED_TALKGROUP);
+        assertTrue(h.mStartedFrequencies.isEmpty());
+        assertTrue(h.lastDetails().startsWith("IGNORED: PHASE 1 UNALIASED TALKGROUP"), h.lastDetails());
+    }
+
+    @Test
+    void phase1AliasedTalkgroupIsTunedWhenUnaliasedOptionEnabled()
+    {
+        Harness h = new Harness(phase1(false), false, true);
+        p1Grant(h, fdma(10), ALIASED_TALKGROUP);
+        assertEquals(List.of(BASE + 10 * SPACING), h.mStartedFrequencies);
+    }
+
+    @Test
+    void phase2UnaliasedTalkgroupIsIgnoredWhenOptionEnabled()
+    {
+        Harness h = new Harness(new DecodeConfigP25Phase2(), false, true);
+        h.mManager.processP2ChannelGrant(tdma(5, 1), VoiceServiceOptions.createUnencrypted(), ic(UNALIASED_TALKGROUP),
+                MacOpcode.PHASE1_C0_GROUP_VOICE_CHANNEL_GRANT_EXPLICIT, 1000, "test");
+        assertTrue(h.mStartedFrequencies.isEmpty());
+        assertTrue(h.lastDetails().contains("UNALIASED TALKGROUP IGNORED"), h.lastDetails());
     }
 
     @Test

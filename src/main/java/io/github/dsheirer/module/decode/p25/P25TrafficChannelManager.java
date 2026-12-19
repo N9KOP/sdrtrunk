@@ -18,6 +18,7 @@
  */
 package io.github.dsheirer.module.decode.p25;
 
+import io.github.dsheirer.alias.AliasList;
 import io.github.dsheirer.channel.IChannelDescriptor;
 import io.github.dsheirer.controller.channel.Channel.ChannelType;
 import io.github.dsheirer.controller.channel.Channel;
@@ -26,7 +27,6 @@ import io.github.dsheirer.controller.channel.ChannelEvent;
 import io.github.dsheirer.controller.channel.IChannelEventListener;
 import io.github.dsheirer.controller.channel.IChannelEventProvider;
 import io.github.dsheirer.controller.channel.event.ChannelStartProcessingRequest;
-import io.github.dsheirer.alias.AliasList;
 import io.github.dsheirer.health.CallOutcome;
 import io.github.dsheirer.health.CallTally;
 import io.github.dsheirer.health.HealthRegistry;
@@ -136,9 +136,9 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
     private ScrambleParameters mPhase2ScrambleParameters;
     private Listener<IMessage> mMessageListener;
     private boolean mIgnoreDataCalls;
-    private AliasList mAliasList;
     private boolean mIgnoreEncryptedCalls;
     private boolean mIgnoreUnaliasedTalkgroups;
+    private AliasList mAliasList;
     //Used only for data calls
     private final DecodeEventDuplicateDetector mDuplicateDetector = new DecodeEventDuplicateDetector();
     private final TalkerAliasManager mTalkerAliasManager = new TalkerAliasManager();
@@ -1285,8 +1285,23 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
     }
 
     /**
-     * Sets the control channel's alias list, used for Do Not Follow aliases and to identify unaliased talkgroups when
-     * the channel is configured to ignore them.
+     * Calls announced by this control channel and what became of each, for node health reports.  Counted from the
+     * first channel grant, as on DMR and NXDN: a conventional P25 channel, which grants none, is reported as a channel
+     * whatever control messages (a call alert, a status) it decodes, never as a trunked site with no calls.
+     */
+    private CallTally calls()
+    {
+        if(mCallTally == null)
+        {
+            mCallTally = HealthRegistry.getInstance().calls(mParentChannel);
+        }
+
+        return mCallTally;
+    }
+
+    /**
+     * Sets the control channel's alias list, used to identify unaliased talkgroups when the channel is configured to
+     * ignore them.
      */
     @Override
     public void setAliasList(AliasList aliasList)
@@ -1309,21 +1324,6 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
     }
 
     /**
-     * Calls announced by this control channel and what became of each, for node health reports.  Counted from the
-     * first channel grant, as on DMR and NXDN: a conventional P25 channel, which grants none, is reported as a channel
-     * whatever control messages (a call alert, a status) it decodes, never as a trunked site with no calls.
-     */
-    private CallTally calls()
-    {
-        if(mCallTally == null)
-        {
-            mCallTally = HealthRegistry.getInstance().calls(mParentChannel);
-        }
-
-        return mCallTally;
-    }
-
-    /**
      * Reason a grant is left untuned, or null to tune it.
      */
     private String getIgnoreReason(IdentifierCollection ic, boolean isDataChannelGrant, DecodeEventType decodeEventType)
@@ -1333,14 +1333,14 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
             return IGNORE_DATA_CALL;
         }
 
-        if(isDoNotFollow(ic.getToIdentifier()))
-        {
-            return IGNORE_DO_NOT_FOLLOW;
-        }
-
         if(isUnaliasedTalkgroup(ic))
         {
             return IGNORE_UNALIASED_TALKGROUP;
+        }
+
+        if(isDoNotFollow(ic.getToIdentifier()))
+        {
+            return IGNORE_DO_NOT_FOLLOW;
         }
 
         return null;

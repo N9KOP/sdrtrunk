@@ -1,6 +1,6 @@
 /*
  * *****************************************************************************
- * Copyright (C) 2014-2025 Dennis Sheirer
+ * Copyright (C) 2014-2026 Dennis Sheirer
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,8 +19,11 @@
 
 package io.github.dsheirer.source.tuner.manager;
 
-import io.github.dsheirer.gui.settings.tuner.RspDuoSelectionMode;
+import com.google.common.eventbus.Subscribe;
+import io.github.dsheirer.eventbus.MyEventBus;
 import io.github.dsheirer.module.decode.SimulatedNoise;
+import io.github.dsheirer.gui.settings.tuner.RspDuoSelectionMode;
+import io.github.dsheirer.settings.SettingsType;
 import io.github.dsheirer.libusb.LibUsb;
 import io.github.dsheirer.libusb.UsbContext;
 import io.github.dsheirer.libusb.UsbDeviceInfo;
@@ -58,6 +61,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -144,10 +149,35 @@ public class TunerManager implements IDiscoveredTunerStatusListener
 
         discoverRecordingTuners();
         discoverNetworkTuners();
+        MyEventBus.getGlobalEventBus().register(this);
         mTunerPlanner.start();
-        mDecodeQualityReporter.start();
+        if(mSettings.getTunerSettings().isDecodeQualityLogging())
+        {
+            mDecodeQualityReporter.start();
+        }
         SimulatedNoise.start(mSettings.getDirectorySettings().getDirectoryConfiguration()
             .resolve("simulated_noise.request"));
+    }
+
+    /**
+     * Starts or stops decode quality logging when that setting changes.
+     */
+    @Subscribe
+    public void settingsUpdated(SettingsType settingsType)
+    {
+        if(settingsType != SettingsType.TUNER)
+        {
+            return;
+        }
+
+        if(mSettings.getTunerSettings().isDecodeQualityLogging())
+        {
+            mDecodeQualityReporter.start();
+        }
+        else
+        {
+            mDecodeQualityReporter.stop();
+        }
     }
 
     /**
@@ -157,6 +187,7 @@ public class TunerManager implements IDiscoveredTunerStatusListener
     {
         //Stop hotplug detection first so that no tuner is added or removed while the tuners are released
         mHotplugEventSupport.stop();
+        MyEventBus.getGlobalEventBus().unregister(this);
         SimulatedNoise.stop();
         mDecodeQualityReporter.stop();
         mTunerPlanner.stop();
@@ -210,9 +241,62 @@ public class TunerManager implements IDiscoveredTunerStatusListener
             mLog.error("LibUsb - error during USB device discovery", e);
         }
 
+        // Start USB tuners a few at a time. Each open takes a few seconds, so full parallelism helps
+        // cold start, but opening every dongle at once races libusb on Windows (rtlsdr_open -3).
+        if(discoveredUSBTuners.size() <= 1)
+        {
+            for(DiscoveredUSBTuner discoveredUSBTuner: discoveredUSBTuners)
+            {
+                addUsbTuner(discoveredUSBTuner);
+            }
+            return;
+        }
+
+        final int openSlots = Math.min(2, discoveredUSBTuners.size());
+        Semaphore openGate = new Semaphore(openSlots);
+        CountDownLatch started = new CountDownLatch(discoveredUSBTuners.size());
         for(DiscoveredUSBTuner discoveredUSBTuner: discoveredUSBTuners)
         {
-            addUsbTuner(discoveredUSBTuner);
+            ThreadPool.CACHED.submit(() -> {
+                try
+                {
+                    openGate.acquire();
+                    try
+                    {
+                        addUsbTuner(discoveredUSBTuner);
+                    }
+                    finally
+                    {
+                        openGate.release();
+                    }
+                }
+                catch(InterruptedException e)
+                {
+                    Thread.currentThread().interrupt();
+                    mLog.warn("Interrupted while starting USB tuner [" + discoveredUSBTuner + "]");
+                }
+                catch(Throwable t)
+                {
+                    mLog.error("Error starting USB tuner [" + discoveredUSBTuner + "]", t);
+                }
+                finally
+                {
+                    started.countDown();
+                }
+            });
+        }
+
+        try
+        {
+            if(!started.await(2, TimeUnit.MINUTES))
+            {
+                mLog.warn("Timed out waiting for USB tuners to start (" + discoveredUSBTuners.size() + " discovered)");
+            }
+        }
+        catch(InterruptedException e)
+        {
+            Thread.currentThread().interrupt();
+            mLog.warn("Interrupted while waiting for USB tuners to start");
         }
     }
 

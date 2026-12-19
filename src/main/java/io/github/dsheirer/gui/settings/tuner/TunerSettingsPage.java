@@ -48,8 +48,8 @@ public class TunerSettingsPage extends SettingsPage
     private TunerSettings mTunerSettings;
     private ChoiceBox<ChannelizerType> mChannelizerTypeChoiceBox;
     private ChoiceBox<RspDuoSelectionMode> mRspDuoTunerModeChoiceBox;
-    private ToggleSwitch mDecodeQualityLoggingToggle;
     private ToggleSwitch mChannelSignalLevelSwitch;
+    private ToggleSwitch mDecodeQualityLoggingSwitch;
 
     public TunerSettingsPage(Settings settings)
     {
@@ -76,29 +76,23 @@ public class TunerSettingsPage extends SettingsPage
                 "Playing. It's measured after the channelizer and channel filters, so it's a relative level that can " +
                 "differ between channelizer types and channel bandwidths for the same signal. Adds a small amount of " +
                 "processing to every channel. Takes effect immediately.");
-
-        SettingsSection diagnostics = addSection("Diagnostics");
-        diagnostics.addRow("Log decode quality", getDecodeQualityLoggingToggle())
-            .defaultValue(getDecodeQualityLoggingToggle().selectedProperty(), false,
-                getDecodeQualityLoggingToggle()::setSelected)
-            .help("Logs the decode quality of each control and conventional channel every 5 minutes, with the " +
-                "channel's position in its tuner's band, to the application log.");
+        channels.addRow("Log decode quality", getDecodeQualityLoggingSwitch())
+            .defaultValue(getDecodeQualityLoggingSwitch().selectedProperty(), TunerSettings.DEFAULT_DECODE_QUALITY_LOGGING,
+                getDecodeQualityLoggingSwitch()::setSelected)
+            .help("Logs decode margin for each standard channel every five minutes. Off unless you turn it on.");
     }
 
-    /**
-     * Toggle switch to enable or disable decode quality logging
-     */
-    private ToggleSwitch getDecodeQualityLoggingToggle()
+    private ToggleSwitch getDecodeQualityLoggingSwitch()
     {
-        if(mDecodeQualityLoggingToggle == null)
+        if(mDecodeQualityLoggingSwitch == null)
         {
-            mDecodeQualityLoggingToggle = new ToggleSwitch();
-            mDecodeQualityLoggingToggle.setSelected(mTunerSettings.isDecodeQualityLogging());
-            mDecodeQualityLoggingToggle.selectedProperty().addListener((observable, oldValue, enabled) ->
-                mTunerSettings.setDecodeQualityLogging(enabled));
+            mDecodeQualityLoggingSwitch = new ToggleSwitch();
+            mDecodeQualityLoggingSwitch.setSelected(mTunerSettings.isDecodeQualityLogging());
+            mDecodeQualityLoggingSwitch.selectedProperty().addListener((observable, oldValue, selected) ->
+                mTunerSettings.setDecodeQualityLogging(selected));
         }
 
-        return mDecodeQualityLoggingToggle;
+        return mDecodeQualityLoggingSwitch;
     }
 
     /**

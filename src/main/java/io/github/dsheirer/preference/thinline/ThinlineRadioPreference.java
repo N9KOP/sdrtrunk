@@ -17,7 +17,7 @@
  * ****************************************************************************
  */
 
-package io.github.dsheirer.settings.thinline;
+package io.github.dsheirer.preference.thinline;
 
 import io.github.dsheirer.sample.Listener;
 import io.github.dsheirer.settings.AbstractSettings;
@@ -77,13 +77,7 @@ public class ThinlineRadioPreference extends AbstractSettings
         }
     }
 
-    /**
-     * Storage location of these settings.  Fixed to the node used before the user preferences were replaced by the
-     * settings, so a site keeps its Thinline Radio URL, API key and remote permissions.
-     */
-    static final String NODE = "/io/github/dsheirer/preference/thinline";
-
-    private final Preferences mPreferences = Preferences.userRoot().node(NODE);
+    private final Preferences mPreferences = Preferences.userNodeForPackage(ThinlineRadioPreference.class);
 
     public ThinlineRadioPreference(Listener<SettingsType> updateListener)
     {

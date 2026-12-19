@@ -202,7 +202,7 @@ public class SDRTrunk implements Listener<TunerEvent>
         mThinlineRadioHealthReporter = new ThinlineRadioHealthReporter(mSettings,
             mPlaylistManager.getBroadcastModel(), mPlaylistManager.getChannelModel(),
             mPlaylistManager.getChannelProcessingManager(), mTunerManager, mPlaylistManager.getAliasModel(),
-            mPlaylistManager.getChannelMapModel(), () -> mMainWindow != null ? mMainWindow.getStage() : null);
+            mPlaylistManager.getChannelMapModel(), null);
         mThinlineRadioHealthReporter.start();
 
         DuplicateCallDetector duplicateCallDetector = new DuplicateCallDetector(mSettings);

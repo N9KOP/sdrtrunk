@@ -178,6 +178,7 @@ public class AudioStreamingManager implements Listener<AudioSegment>
             {
                 logTimeslotSegment("dropped as duplicate", audioSegment);
                 it.remove();
+                announceCoreDrop(audioSegment);
 
                 if(audioSegment.hasBroadcastChannels())
                 {
@@ -188,7 +189,6 @@ public class AudioStreamingManager implements Listener<AudioSegment>
                             "(Call Management settings)");
                 }
 
-                announceCoreDrop(audioSegment);
                 audioSegment.decrementConsumerCount();
             }
             else if(audioSegment.completeProperty().get())

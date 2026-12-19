@@ -27,11 +27,11 @@ import io.github.dsheirer.alias.Alias;
 import io.github.dsheirer.alias.AliasList;
 import io.github.dsheirer.alias.AliasModel;
 import io.github.dsheirer.audio.AudioSegment;
-import io.github.dsheirer.audio.broadcast.activity.StreamStatus;
 import io.github.dsheirer.audio.broadcast.AbstractAudioBroadcaster;
 import io.github.dsheirer.audio.broadcast.AudioRecording;
 import io.github.dsheirer.audio.broadcast.BroadcastEvent;
 import io.github.dsheirer.audio.broadcast.BroadcastState;
+import io.github.dsheirer.audio.broadcast.activity.StreamStatus;
 import io.github.dsheirer.audio.broadcast.rdioscanner.FormField;
 import io.github.dsheirer.audio.broadcast.rdioscanner.RdioScannerBuilder;
 import io.github.dsheirer.identifier.Identifier;
@@ -58,6 +58,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -76,18 +78,28 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
     private static final java.util.Set<ThinlineRadioCoreBroadcaster> LIVE = ConcurrentHashMap.newKeySet();
 
     private final AliasModel mAliasModel;
-    private final Settings mUserPreferences;
+    private final Settings mSettings;
     // Both attempts together stay under the server's 15 second wait for a requested upload.
     private static final int UPLOAD_ATTEMPTS = 2;
     private static final Duration UPLOAD_TIMEOUT = Duration.ofSeconds(6);
+    // A channel that falls behind can leave a segment that never completes or drops. Its call.started would hold
+    // the talkgroup on the server, so a segment with no audio for this long is cancelled.
+    static final long LOST_SEGMENT_MS = 30_000;
+    // After reconnect (or a quiet stretch), held copies the server never asked for are uploaded as
+    // past/fallback intake with their original air time so listeners still hear them in order.
+    static final long PAST_FLUSH_MS = 25_000;
+    private static final long MAINTENANCE_INTERVAL_SECONDS = 5;
 
     private final HttpClient mHttpClient = newHttpClient();
     private final Map<AudioSegment, String> mStarted = new ConcurrentHashMap<>();
     private final Map<String, Held> mHeld = new ConcurrentHashMap<>();
     private final AtomicBoolean mRunning = new AtomicBoolean();
     private final AtomicBoolean mStopped = new AtomicBoolean();
+    private ScheduledFuture<?> mMaintenance;
     private final Runnable mOnReady = this::announce;
-    private final Runnable mOnClosed = this::uploadHeld;
+    // Do not HTTP-flush on a blip: that races reconnect, gets 401 from the site key, and leaves
+    // recordings stuck PENDING with no call.ready. Hold them for announce() / past flush instead.
+    private final Runnable mOnClosed = this::onSocketClosed;
     private final ThinlineRadioEndpoint mEndpoint = new ThinlineRadioEndpoint(COMMANDS, mOnReady, mOnClosed);
 
     private enum Stage
@@ -107,6 +119,7 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
         private final int quality;
         private final int frames;
         private volatile Stage stage = Stage.HELD;
+        private volatile long heldAt = System.currentTimeMillis();
 
         private Held(AudioRecording recording, String talkgroup, String radioId, long frequency, String patches)
         {
@@ -122,11 +135,11 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
     }
 
     public ThinlineRadioCoreBroadcaster(ThinlineRadioCoreConfiguration configuration, AliasModel aliasModel,
-                                        Settings userPreferences)
+                                        Settings settings)
     {
         super(configuration);
         mAliasModel = aliasModel;
-        mUserPreferences = userPreferences;
+        mSettings = settings;
     }
 
     @Override
@@ -149,6 +162,8 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
         mLog.info("Thinline Radio Core [{}] starting system={}", getBroadcastConfiguration().getName(),
             getBroadcastConfiguration().getSystemID());
         connect();
+        mMaintenance = ThreadPool.SCHEDULED.scheduleAtFixedRate(this::cancelLostStarts, MAINTENANCE_INTERVAL_SECONDS,
+            MAINTENANCE_INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
 
     @Override
@@ -160,6 +175,11 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
         }
         mRunning.set(false);
         LIVE.remove(this);
+        if(mMaintenance != null)
+        {
+            mMaintenance.cancel(false);
+            mMaintenance = null;
+        }
         // Uploading here used to run on the window thread. Switching the stream calls stop() from
         // that thread, and each held file is a blocking HTTP post, so the window froze and died.
         List<String> pending = List.copyOf(mHeld.keySet());
@@ -236,6 +256,39 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
         sendCancelled(recordingId);
     }
 
+    /**
+     * Cancels announced calls whose segment stopped getting audio without completing or dropping.
+     */
+    void cancelLostStarts()
+    {
+        try
+        {
+            long now = System.currentTimeMillis();
+            for(Map.Entry<AudioSegment, String> entry: List.copyOf(mStarted.entrySet()))
+            {
+                AudioSegment segment = entry.getKey();
+                if(segmentLost(segment.getEndTimestamp(), now) && mStarted.remove(segment, entry.getValue()))
+                {
+                    BY_RECORDING.remove(entry.getValue());
+                    mLog.warn("Thinline Radio Core [{}] call cancelled, no audio for {}ms recordingId={} tg={} complete={}",
+                        getBroadcastConfiguration().getName(), now - segment.getEndTimestamp(), entry.getValue(),
+                        talkgroup(segment.getIdentifierCollection()), segment.isComplete());
+                    sendCancelled(entry.getValue());
+                }
+            }
+            flushAgedHeld(now);
+        }
+        catch(Throwable t)
+        {
+            mLog.warn("Thinline Radio Core lost call check failed", t);
+        }
+    }
+
+    static boolean segmentLost(long lastAudio, long now)
+    {
+        return lastAudio > 0 && now - lastAudio >= LOST_SEGMENT_MS;
+    }
+
     @Override
     public void receive(AudioRecording audioRecording)
     {
@@ -261,12 +314,15 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
 
         if(!mEndpoint.isReady())
         {
+            audioRecording.setStatus(this, StreamStatus.PENDING,
+                "Waiting for Thinline Radio to connect (" + getBroadcastState() + ")");
             mLog.warn("Thinline Radio Core [{}] holding call offline recordingId={} tg={} radio={} durationMs={}",
                 getBroadcastConfiguration().getName(), recordingId, talkgroup, radioId,
                 audioRecording.getRecordingLength());
             return;
         }
 
+        audioRecording.setStatus(this, StreamStatus.PENDING, null);
         mLog.info("Thinline Radio Core [{}] call ready recordingId={} tg={} radio={} durationMs={} quality={}",
             getBroadcastConfiguration().getName(), recordingId, talkgroup, radioId,
             audioRecording.getRecordingLength(), held.quality);
@@ -299,6 +355,59 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
         mEndpoint.ensure(socketUrl(serverHost()), siteKey());
     }
 
+    /**
+     * Websocket dropped. Keep held recordings for reconnect — do not HTTP-upload them here.
+     * A site/Core key only uploads when the server asks (or as past/fallback after Core settles).
+     */
+    private void onSocketClosed()
+    {
+        int held = 0;
+        for(Held pending: mHeld.values())
+        {
+            if(pending.stage == Stage.DONE)
+            {
+                continue;
+            }
+            pending.stage = Stage.HELD;
+            pending.heldAt = System.currentTimeMillis();
+            pending.recording.setStatus(this, StreamStatus.PENDING,
+                "Waiting for Thinline Radio to connect (" + getBroadcastState() + ")");
+            held++;
+        }
+        if(held > 0)
+        {
+            mLog.info("Thinline Radio Core [{}] socket closed, holding {} for reconnect",
+                getBroadcastConfiguration().getName(), held);
+        }
+    }
+
+    /**
+     * Uploads held copies the server never asked for after PAST_FLUSH_MS so a reconnect
+     * backlog is still ingested as past calls (original air time) instead of sticking PENDING.
+     */
+    private void flushAgedHeld(long now)
+    {
+        if(!mEndpoint.isReady() || !mRunning.get())
+        {
+            return;
+        }
+        for(Map.Entry<String, Held> entry: List.copyOf(mHeld.entrySet()))
+        {
+            Held held = entry.getValue();
+            long ageMs = now - held.heldAt;
+            if(held.stage != Stage.HELD || ageMs < PAST_FLUSH_MS)
+            {
+                continue;
+            }
+            held.heldAt = now;
+            String recordingId = entry.getKey();
+            mLog.info("Thinline Radio Core [{}] past flush recordingId={} tg={} ageMs={}",
+                getBroadcastConfiguration().getName(), recordingId, held.talkgroup, ageMs);
+            ThreadPool.CACHED.submit(() -> upload(recordingId));
+        }
+    }
+
+    /** Best-effort flush when this stream is stopped (socket may already be down). */
     private void uploadHeld()
     {
         for(String recordingId: List.copyOf(mHeld.keySet()))
@@ -328,10 +437,13 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
                 segment.getStartTimestamp(), 0);
             mEndpoint.send(started);
         }
+        // Reset the past-flush clock so Core can ask or discard before we HTTP-upload.
+        long now = System.currentTimeMillis();
         for(Map.Entry<String, Held> entry: mHeld.entrySet())
         {
             if(entry.getValue().stage == Stage.HELD)
             {
+                entry.getValue().heldAt = now;
                 mEndpoint.send(readyReport(entry.getKey(), entry.getValue()));
             }
         }
@@ -443,9 +555,7 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
             return false;
         }
         held.stage = Stage.DONE;
-        //A final status also releases this broadcaster's hold on the temporary recording
-        held.recording.setStatus(this, StreamStatus.NOT_SENT, "The Thinline Radio Core server didn't need this " +
-            "site's copy of the call");
+        held.recording.setStatus(this, StreamStatus.DUPLICATE, "Thinline Radio kept another copy of this call");
         return true;
     }
 
@@ -464,6 +574,7 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
             }
             held.stage = Stage.UPLOADING;
         }
+        held.recording.setStatus(this, StreamStatus.UPLOADING, null);
 
         byte[] audio = null;
         try
@@ -500,6 +611,19 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
                 mLog.warn("Thinline Radio Core [{}] upload failed recordingId={} tg={} status={} body={}",
                     getBroadcastConfiguration().getName(), recordingId, held.talkgroup, response.statusCode(),
                     response.body());
+                // Site key rejected an unsolicited upload while Core still owns the call — keep
+                // holding and re-announce so reconnect / ask can finish instead of sticky PENDING.
+                if(response.statusCode() == 401)
+                {
+                    held.stage = Stage.HELD;
+                    held.heldAt = System.currentTimeMillis();
+                    held.recording.setStatus(this, StreamStatus.PENDING, "Waiting for Thinline Radio");
+                    if(mEndpoint.isReady())
+                    {
+                        mEndpoint.send(readyReport(recordingId, held));
+                    }
+                    return;
+                }
                 if(response.statusCode() < 500)
                 {
                     break;
@@ -530,9 +654,16 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
         incrementErrorAudioCount();
         broadcast(new BroadcastEvent(this, BroadcastEvent.Event.BROADCASTER_ERROR_COUNT_CHANGE));
         held.stage = Stage.HELD;
+        held.heldAt = System.currentTimeMillis();
+        // PENDING (not ERROR): a final status would release the recording file while Core still holds it.
+        held.recording.setStatus(this, StreamStatus.PENDING, "Upload failed - waiting for Thinline Radio");
         mLog.warn("Thinline Radio Core [{}] upload gave up recordingId={} tg={} - notifying server",
             getBroadcastConfiguration().getName(), recordingId, held.talkgroup);
-        sendUploadFailed(recordingId);
+        if(mEndpoint.isReady())
+        {
+            sendUploadFailed(recordingId);
+            mEndpoint.send(readyReport(recordingId, held));
+        }
     }
 
     private HttpRequest uploadRequest(String recordingId, Held held, byte[] audio)
@@ -585,7 +716,7 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
         held.stage = Stage.DONE;
         mHeld.remove(recordingId);
         BY_RECORDING.remove(recordingId);
-        //A final status also releases this broadcaster's hold on the temporary recording
+        // SENT is final and releases the recording for deletion.
         held.recording.setStatus(this, StreamStatus.SENT, null);
     }
 
@@ -737,17 +868,17 @@ public class ThinlineRadioCoreBroadcaster extends AbstractAudioBroadcaster<Thinl
 
     private String siteKey()
     {
-        if(mUserPreferences == null)
+        if(mSettings == null)
         {
             return "";
         }
-        String key = mUserPreferences.getThinlineRadioPreference().getApiKey();
+        String key = mSettings.getThinlineRadioSettings().getApiKey();
         return key == null ? "" : key.trim();
     }
 
     private String serverHost()
     {
-        String preference = mUserPreferences == null ? "" : mUserPreferences.getThinlineRadioPreference().getUrl();
+        String preference = mSettings == null ? "" : mSettings.getThinlineRadioSettings().getUrl();
         if(preference != null && !preference.isBlank())
         {
             return preference;

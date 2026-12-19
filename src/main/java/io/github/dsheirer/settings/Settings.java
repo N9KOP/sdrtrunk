@@ -34,9 +34,9 @@ import io.github.dsheirer.settings.mp3.MP3Settings;
 import io.github.dsheirer.settings.playback.PlaybackSettings;
 import io.github.dsheirer.settings.playlist.PlaylistSettings;
 import io.github.dsheirer.settings.radioreference.RadioReferenceSettings;
-import io.github.dsheirer.settings.thinline.ThinlineRadioPreference;
 import io.github.dsheirer.settings.record.RecordSettings;
 import io.github.dsheirer.settings.source.TunerSettings;
+import io.github.dsheirer.preference.thinline.ThinlineRadioPreference;
 import io.github.dsheirer.settings.swing.SwingSettings;
 import io.github.dsheirer.settings.web.WebServerSettings;
 import io.github.dsheirer.sample.Listener;
@@ -73,7 +73,7 @@ public class Settings implements Listener<SettingsType>
     private RadioReferenceSettings mRadioReferenceSettings;
     private RecordSettings mRecordSettings;
     private TalkgroupFormatSettings mTalkgroupFormatSettings;
-    private ThinlineRadioPreference mThinlineRadioPreference;
+    private ThinlineRadioPreference mThinlineRadioSettings;
     private TunerSettings mTunerSettings;
     private VectorCalibrationSettings mVectorCalibrationSettings;
     private WebServerSettings mWebServerSettings;
@@ -196,19 +196,19 @@ public class Settings implements Listener<SettingsType>
     }
 
     /**
-     * Thinline Radio site-health and remote control settings
-     */
-    public ThinlineRadioPreference getThinlineRadioPreference()
-    {
-        return mThinlineRadioPreference;
-    }
-
-    /**
      * Tuner settings
      */
     public TunerSettings getTunerSettings()
     {
         return mTunerSettings;
+    }
+
+    /**
+     * Thinline Radio site health and remote-control settings
+     */
+    public ThinlineRadioPreference getThinlineRadioSettings()
+    {
+        return mThinlineRadioSettings;
     }
 
 
@@ -261,9 +261,9 @@ public class Settings implements Listener<SettingsType>
         mPlaybackSettings = new PlaybackSettings(this::receive);
         mPlaylistSettings = new PlaylistSettings(this::receive, mDirectorySettings);
         mRadioReferenceSettings = new RadioReferenceSettings(this::receive);
-        mThinlineRadioPreference = new ThinlineRadioPreference(this::receive);
         mRecordSettings = new RecordSettings(this::receive);
         mTalkgroupFormatSettings = new TalkgroupFormatSettings(this::receive);
+        mThinlineRadioSettings = new ThinlineRadioPreference(this::receive);
         mTunerSettings = new TunerSettings(this::receive);
         mVectorCalibrationSettings = new VectorCalibrationSettings(this::receive);
         mWebServerSettings = new WebServerSettings(this::receive);

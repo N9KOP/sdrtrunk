@@ -47,7 +47,7 @@ import io.github.dsheirer.audio.broadcast.BroadcastModel;
 import io.github.dsheirer.audio.broadcast.BroadcastServerType;
 import io.github.dsheirer.settings.AbstractSettings;
 import io.github.dsheirer.settings.Settings;
-import io.github.dsheirer.settings.thinline.ThinlineRadioPreference;
+import io.github.dsheirer.preference.thinline.ThinlineRadioPreference;
 import io.github.dsheirer.source.tuner.channel.TunerChannel;
 import io.github.dsheirer.source.tuner.configuration.TunerConfiguration;
 import java.lang.reflect.Method;
@@ -86,7 +86,7 @@ class ThinlineRadioControl
     private final Consumer<ObjectNode> mSender;
     private final Supplier<List<ConfiguredBroadcast>> mBroadcasts;
     private final ThinlineRadioPlaylist mPlaylist;
-    private final Settings mUserPreferences;
+    private final Settings mSettings;
     private final BroadcastModel mBroadcastModel;
     private final Supplier<ObjectNode> mPermissions;
 
@@ -99,12 +99,12 @@ class ThinlineRadioControl
 
     record Result(boolean ok, String error) {}
 
-    ThinlineRadioControl(Settings userPreferences, BroadcastModel broadcastModel, ChannelModel channelModel,
+    ThinlineRadioControl(Settings settings, BroadcastModel broadcastModel, ChannelModel channelModel,
                          ChannelProcessingManager channelProcessingManager, TunerManager tunerManager,
                          AliasModel aliasModel, ChannelMapModel channelMapModel, Consumer<ObjectNode> sender,
                          Supplier<List<ConfiguredBroadcast>> broadcasts, Supplier<ObjectNode> permissions)
     {
-        mUserPreferences = userPreferences;
+        mSettings = settings;
         mBroadcastModel = broadcastModel;
         mPermissions = permissions;
         mChannelModel = channelModel;
@@ -688,7 +688,7 @@ class ThinlineRadioControl
                 }
                 ObjectNode section = sections.addObject();
                 section.put("id", entry.getKey());
-                section.put("title", ThinlineRadioSettings.label(entry.getKey().replaceAll("Settings$", "")));
+                section.put("title", ThinlineRadioSettings.label(entry.getKey().replace("Preference", "").replace("Settings", "")));
                 section.set("fields", fields);
             }
             catch(Exception e)
@@ -723,7 +723,7 @@ class ThinlineRadioControl
     }
 
     /**
-     * Settings pages the admin page may edit, keyed by class name.  Thinline Radio's own page (URL, key, and
+     * Preference pages the admin page may edit, keyed by class name.  Thinline Radio's own page (URL, key, and
      * remote permissions) and window layout are left out.
      */
     private Map<String, AbstractSettings> preferenceSections()
@@ -737,7 +737,7 @@ class ThinlineRadioControl
             }
             try
             {
-                AbstractSettings preference = (AbstractSettings)method.invoke(mUserPreferences);
+                AbstractSettings preference = (AbstractSettings)method.invoke(mSettings);
                 if(preference == null || preference instanceof ThinlineRadioPreference)
                 {
                     continue;

@@ -70,6 +70,14 @@ public class DiscoveredTunerModel implements Listener<TunerEvent>,
     }
 
     /**
+     * All discovered tuners, including ones in an error or removed state.
+     */
+    public List<DiscoveredTuner> getDiscoveredTuners()
+    {
+        return new ArrayList<>(mDiscoveredTuners);
+    }
+
+    /**
      * Find the discovered tuner that matches the instantiated tuner
      * @param tuner to match
      * @return matching discovered tuner
@@ -425,15 +433,6 @@ public class DiscoveredTunerModel implements Listener<TunerEvent>,
         }
 
         broadcast(event);
-    }
-
-
-    /**
-     * Snapshot of the discovered tuners.
-     */
-    public List<DiscoveredTuner> getDiscoveredTuners()
-    {
-        return new ArrayList<>(mDiscoveredTuners);
     }
 
     /**
