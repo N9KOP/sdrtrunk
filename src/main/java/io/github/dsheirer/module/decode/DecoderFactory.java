@@ -1263,6 +1263,7 @@ public class DecoderFactory
                     copyNBFM.setAudioALC(origNBFM.isAudioALC());
                     copyNBFM.setDeemphasis(origNBFM.getDeemphasis());
                     copyNBFM.setCtcssFineResolution(origNBFM.isCtcssFineResolution());
+                    copyNBFM.setCallHoldMilliseconds(origNBFM.getCallHoldMilliseconds());
 
                     List<SquelchDecoderConfig> copySquelchDecoders = new ArrayList<>();
 
