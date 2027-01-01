@@ -40,4 +40,22 @@ public interface ChannelSourceProvider
      */
     Source getSource(SourceConfiguration config, ChannelSpecification channelSpecification, String threadName)
         throws SourceException;
+
+    /**
+     * Obtains a channel (sample stream) source, identifying a configured channel and its owner so that the provider
+     * can keep configured channels steady when placing traffic channels.  Providers that don't plan tuners use the
+     * basic request.
+     * @param config for the source
+     * @param channelSpecification required by the decoder
+     * @param threadName to apply for the channel's scheduled executor
+     * @param anchored true for configured (control or conventional) channels, false for traffic channels
+     * @param owner playlist channel the source belongs to (the control channel for a traffic channel), or null
+     * @return a configured source or null if no source can be provided
+     * @throws SourceException if there is an issue.
+     */
+    default Source getSource(SourceConfiguration config, ChannelSpecification channelSpecification, String threadName,
+                             boolean anchored, String owner) throws SourceException
+    {
+        return getSource(config, channelSpecification, threadName);
+    }
 }
