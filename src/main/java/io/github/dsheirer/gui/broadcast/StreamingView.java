@@ -761,7 +761,9 @@ public class StreamingView extends StackPane
     {
         TreeSet<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
-        for(ConfiguredBroadcast broadcast: mBroadcastModel.getConfiguredBroadcasts())
+        //Copy the list, since the playlist manager and other threads add and remove streams while this runs on the FX
+        //thread.  A change to the list schedules another update.
+        for(ConfiguredBroadcast broadcast: new ArrayList<>(mBroadcastModel.getConfiguredBroadcasts()))
         {
             if(broadcast.getBroadcastConfiguration().getName() != null)
             {

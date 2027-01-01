@@ -112,7 +112,7 @@ public class BroadcastService
         return ModelThread.call(() -> {
             List<BroadcastStatus> statuses = new ArrayList<>();
 
-            for(ConfiguredBroadcast configured: mBroadcastModel.getConfiguredBroadcasts())
+            for(ConfiguredBroadcast configured: new ArrayList<>(mBroadcastModel.getConfiguredBroadcasts()))
             {
                 statuses.add(status(configured));
             }
